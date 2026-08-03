@@ -78,6 +78,18 @@
         margin-top: 8px;
       }
       .ee-popup .ee-error { color: #c0392b; }
+      .ee-popup .ee-synonyms {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+      }
+      .ee-popup .ee-synonym {
+        background: rgba(0,0,0,0.06);
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 12px;
+      }
       .ee-popup .ee-close {
         position: absolute;
         top: 6px;
@@ -198,6 +210,22 @@
       const def = document.createElement("div");
       def.textContent = result.definition;
       wrap.appendChild(def);
+    }
+
+    if (result.synonyms && result.synonyms.length > 0) {
+      const label = document.createElement("div");
+      label.className = "ee-label";
+      label.textContent = "Synonyms";
+      wrap.appendChild(label);
+      const list = document.createElement("div");
+      list.className = "ee-synonyms";
+      for (const synonym of result.synonyms) {
+        const chip = document.createElement("span");
+        chip.className = "ee-synonym";
+        chip.textContent = synonym;
+        list.appendChild(chip);
+      }
+      wrap.appendChild(list);
     }
 
     if (result.vietnamese) {
