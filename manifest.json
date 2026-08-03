@@ -6,6 +6,8 @@
   "permissions": ["storage"],
   "host_permissions": [
     "https://api.dictionaryapi.dev/*",
+    "https://en.wiktionary.org/*",
+    "https://api.datamuse.com/*",
     "https://translate.googleapis.com/*"
   ],
   "background": {
