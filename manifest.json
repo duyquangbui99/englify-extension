@@ -3,7 +3,7 @@
   "name": "Englify — Instant Define & Translate",
   "version": "1.0.0",
   "description": "Select any English word or short phrase on any page to see its definition and Vietnamese translation.",
-  "permissions": [],
+  "permissions": ["storage"],
   "host_permissions": [
     "https://api.dictionaryapi.dev/*",
     "https://translate.googleapis.com/*"
@@ -26,6 +26,7 @@
   },
   "action": {
     "default_title": "Easy Eng",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

@@ -1,4 +1,4 @@
-const MAX_TEXT_LEN = 80;
+const MAX_TEXT_LEN = 2000;
 const cache = new Map();
 
 function normalize(text) {
@@ -37,18 +37,18 @@ async function fetchTranslation(text) {
   }
 }
 
-async function getDefinition(rawText) {
+async function getDefinition(rawText, translateOnly) {
   const trimmed = (rawText || "").trim();
   if (!trimmed) throw new Error("No text was selected");
   if (trimmed.length > MAX_TEXT_LEN) {
-    throw new Error(`Select a shorter phrase (under ${MAX_TEXT_LEN} characters)`);
+    throw new Error(`Select a shorter text (under ${MAX_TEXT_LEN} characters)`);
   }
 
-  const key = normalize(trimmed);
+  const key = `${translateOnly ? "t:" : "d:"}${normalize(trimmed)}`;
   if (cache.has(key)) return cache.get(key);
 
   const [definition, vietnamese] = await Promise.all([
-    fetchDefinition(trimmed),
+    translateOnly ? Promise.resolve(null) : fetchDefinition(trimmed),
     fetchTranslation(trimmed),
   ]);
 
@@ -63,7 +63,7 @@ async function getDefinition(rawText) {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== "DEFINE") return false;
-  getDefinition(message.text)
+  getDefinition(message.text, !!message.translateOnly)
     .then((result) => sendResponse({ ok: true, result }))
     .catch((err) => sendResponse({ ok: false, error: err.message }));
   return true;

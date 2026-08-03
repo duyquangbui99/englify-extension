@@ -1,11 +1,23 @@
 (() => {
-  const MAX_LEN = 60;
-  const MAX_WORDS = 6;
+  const MAX_LEN = 2000;
+  const DEFINE_WORD_LIMIT = 6;
   const EXCLUDE_SELECTOR = "input, textarea, [contenteditable='true']";
 
   let host, shadow, triggerEl, popupEl;
   let currentSelection = null;
   let debounceTimer = null;
+  let enabled = true;
+
+  chrome.storage.local.get({ enabled: true }, (res) => {
+    enabled = res.enabled;
+    if (!enabled) hideAll();
+  });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !("enabled" in changes)) return;
+    enabled = changes.enabled.newValue;
+    if (!enabled) hideAll();
+  });
 
   function ensureUI() {
     if (host) return;
@@ -40,15 +52,18 @@
       .ee-popup {
         position: fixed;
         pointer-events: auto;
+        box-sizing: border-box;
         background: #fff;
         color: #1a1a1a;
+        border: 1px solid rgba(0,0,0,0.12);
         border-radius: 10px;
         padding: 14px 16px;
-        max-width: 320px;
         font-size: 13px;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         box-shadow: 0 8px 24px rgba(0,0,0,0.3);
         line-height: 1.5;
+        max-height: 60vh;
+        overflow-y: auto;
       }
       .ee-popup .ee-term {
         font-weight: 600;
@@ -105,9 +120,12 @@
   function isValidSelection(raw) {
     if (!raw) return false;
     if (raw.length > MAX_LEN) return false;
-    if (raw.split(/\s+/).length > MAX_WORDS) return false;
     if (!/[a-zA-Z]/.test(raw)) return false;
     return true;
+  }
+
+  function wordCount(text) {
+    return text.split(/\s+/).filter(Boolean).length;
   }
 
   function showTrigger(rect, text) {
@@ -117,7 +135,8 @@
 
     triggerEl = document.createElement("button");
     triggerEl.className = "ee-trigger";
-    triggerEl.textContent = "Define";
+    triggerEl.textContent =
+      wordCount(text) <= DEFINE_WORD_LIMIT ? "Define" : "Translate";
     Object.assign(triggerEl.style, {
       top: `${Math.max(rect.top - 36, 4)}px`,
       left: `${Math.min(rect.left, window.innerWidth - 90)}px`,
@@ -127,15 +146,16 @@
     shadow.appendChild(triggerEl);
   }
 
-  function showPopup(rect, content) {
+  function showPopup(rect, content, width = 320) {
     hideTrigger();
     hidePopup();
 
+    const w = Math.min(width, window.innerWidth - 16);
     popupEl = document.createElement("div");
     popupEl.className = "ee-popup";
     const top = Math.min(rect.bottom + 8, window.innerHeight - 160);
-    const left = Math.min(Math.max(rect.left, 8), window.innerWidth - 336);
-    Object.assign(popupEl.style, { top: `${top}px`, left: `${left}px` });
+    const left = Math.min(Math.max(rect.left, 8), window.innerWidth - w - 8);
+    Object.assign(popupEl.style, { top: `${top}px`, left: `${left}px`, width: `${w}px` });
 
     const closeBtn = document.createElement("button");
     closeBtn.className = "ee-close";
@@ -147,24 +167,28 @@
     shadow.appendChild(popupEl);
   }
 
-  function buildLoadingContent(text) {
+  function buildLoadingContent(text, translateOnly) {
     const wrap = document.createElement("div");
-    const term = document.createElement("div");
-    term.className = "ee-term";
-    term.textContent = text;
-    wrap.appendChild(term);
+    if (!translateOnly) {
+      const term = document.createElement("div");
+      term.className = "ee-term";
+      term.textContent = text;
+      wrap.appendChild(term);
+    }
     const loading = document.createElement("div");
-    loading.textContent = "Looking up…";
+    loading.textContent = translateOnly ? "Translating…" : "Looking up…";
     wrap.appendChild(loading);
     return wrap;
   }
 
-  function buildResultContent(text, result) {
+  function buildResultContent(text, result, translateOnly) {
     const wrap = document.createElement("div");
-    const term = document.createElement("div");
-    term.className = "ee-term";
-    term.textContent = text;
-    wrap.appendChild(term);
+    if (!translateOnly) {
+      const term = document.createElement("div");
+      term.className = "ee-term";
+      term.textContent = text;
+      wrap.appendChild(term);
+    }
 
     if (result.definition) {
       const label = document.createElement("div");
@@ -199,40 +223,61 @@
   }
 
   function handleDefine(text, rect) {
-    showPopup(rect, buildLoadingContent(text));
+    const translateOnly = wordCount(text) > DEFINE_WORD_LIMIT;
+    const width = translateOnly ? 640 : 320;
+
+    showPopup(rect, buildLoadingContent(text, translateOnly), width);
 
     if (!chrome.runtime?.id) {
       showPopup(
         rect,
-        buildErrorContent("Extension was updated — please refresh the page.")
+        buildErrorContent("Extension was updated — please refresh the page."),
+        width
       );
       return;
     }
 
     try {
-      chrome.runtime.sendMessage({ type: "DEFINE", text }, (response) => {
-        if (chrome.runtime.lastError) {
-          showPopup(
-            rect,
-            buildErrorContent("Extension was updated — please refresh the page.")
-          );
-          return;
+      chrome.runtime.sendMessage(
+        { type: "DEFINE", text, translateOnly },
+        (response) => {
+          if (chrome.runtime.lastError) {
+            showPopup(
+              rect,
+              buildErrorContent("Extension was updated — please refresh the page."),
+              width
+            );
+            return;
+          }
+          if (response?.ok) {
+            showPopup(
+              rect,
+              buildResultContent(text, response.result, translateOnly),
+              width
+            );
+          } else {
+            showPopup(
+              rect,
+              buildErrorContent(response?.error || "Lookup failed."),
+              width
+            );
+          }
         }
-        if (response?.ok) {
-          showPopup(rect, buildResultContent(text, response.result));
-        } else {
-          showPopup(rect, buildErrorContent(response?.error || "Lookup failed."));
-        }
-      });
+      );
     } catch {
       showPopup(
         rect,
-        buildErrorContent("Extension was updated — please refresh the page.")
+        buildErrorContent("Extension was updated — please refresh the page."),
+        width
       );
     }
   }
 
   function evaluateSelection() {
+    if (!enabled) {
+      hideAll();
+      return;
+    }
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
       hideAll();
